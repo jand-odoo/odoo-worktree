@@ -1,27 +1,146 @@
 # odoo-worktree
 
-Create, browse and clean up [odev](https://github.com/odoo-odev/odev) worktrees.
+[![CI](https://github.com/jand-odoo/odoo-worktree/actions/workflows/ci.yml/badge.svg)](https://github.com/jand-odoo/odoo-worktree/actions/workflows/ci.yml)
 
-> **Linux only.** It uses `curses` for the screens and the Linux clipboard
-> tools (`wl-copy`, `xclip` or `xsel`). macOS and Windows are not supported.
+Create, browse and clean up [odev](https://github.com/odoo-odev/odev) worktrees
+from one keyboard-driven screen.
 
-Worktrees are read from odev's own folder: `~/odev/worktrees` on installs that
-still have `~/odev`, `~/odoo/worktrees` otherwise, the same rule odev uses. Set
-`ODOO_WT_WORKTREES` to point somewhere else.
+> **Linux only.** It draws its screens with `curses` and copies with the Linux
+> clipboard tools. macOS and Windows are not supported.
 
 ```
 odoo-wt                  the manager: everything below is a key in it
 odoo-wt create <name>    make one, asking for the version once
 odoo-wt add <wt> <repo>  give an existing worktree another repository
 odoo-wt prune            find the finished ones and remove them
+odoo-wt doctor           check what is installed, and how to fix what is not
+odoo-wt settings         change the settings (also `,` in the manager)
 ```
 
 Every command is reachable from the manager, so `odoo-wt` on its own is the
 only thing worth remembering. The subcommands are there for scripts and for
 when you already know the name.
 
-Aliased as `odoo-worktree` and `odoo-wt` in `~/.zshrc`. Python 3 standard
-library only; `gh` is used for pull-request context when it is on PATH.
+## Requirements
+
+| | What | Needed for | Install |
+|---|---|---|---|
+| **Required** | Linux, Python 3.9+ | everything | usually already there |
+| | `git` 2.22+ | everything | `sudo apt install git` |
+| | [odev](https://github.com/odoo-odev/odev), set up once | creating and removing worktrees | see odev's README, then run it once so it clones odoo and enterprise |
+| Recommended | [`gh`](https://cli.github.com), logged in | PR numbers and state in `prune` | `sudo apt install gh`, then `gh auth login` |
+| | an editor command | `Enter` in the manager | `code` by default; any command works (`cursor`, `pycharm`, `nvim`, ...) |
+| | `wl-copy`, `xclip` or `xsel` | `y`, copy a branch name | `sudo apt install wl-clipboard` (Wayland) or `xclip` (X11) |
+| Optional | [T3 Code](#t3-code) 0.1.13+ | `t`, and keeping T3 projects in step | only if you use T3; leave it out otherwise |
+
+Nothing else: odoo-wt uses only Python's standard library. Without `gh`,
+prune still works but shows no PRs. Without T3, the `t` key does nothing and
+nothing ever calls `t3`.
+
+## Install
+
+With [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`):
+
+```sh
+uv tool install git+https://github.com/jand-odoo/odoo-worktree
+```
+
+or with [pipx](https://pipx.pypa.io) (`sudo apt install pipx`):
+
+```sh
+pipx install git+https://github.com/jand-odoo/odoo-worktree
+```
+
+Both put `odoo-wt` (and the longer `odoo-worktree`) in `~/.local/bin`. If the
+shell cannot find it, run `uv tool update-shell` or `pipx ensurepath` and open
+a new terminal.
+
+## Set up
+
+```sh
+odoo-wt setup
+```
+
+It checks the machine, prints how to fix anything missing, then asks for the
+few settings that matter on day one: the editor, whether to open a new worktree
+in it, T3 (only if installed) and `gh`. Running `odoo-wt` for the first time
+offers the same thing. Re-run it, or `odoo-wt doctor`, whenever something
+seems off:
+
+```
+REQUIRED
+  ✓ python             3.12.3
+  ✓ git                2.43.0
+  ✓ odev               /home/you/.local/bin/odev
+  ✓ odev repositories  /home/you/odoo/repositories/odoo (design-themes, enterprise, odoo)
+  ✓ worktrees folder   /home/you/odoo/worktrees (12)
+
+RECOMMENDED
+  ! gh                 installed, not logged in
+                       -> gh auth login
+  ✓ editor             code
+  ✓ clipboard          wl-copy
+
+OPTIONAL
+  - t3                 not installed (only needed for T3 Code)
+```
+
+`doctor` exits non-zero only when something **required** is missing.
+
+### Jump into a worktree from the shell
+
+A program cannot change its parent shell's directory, so add this function to
+`~/.zshrc` or `~/.bashrc`:
+
+```sh
+wt() { local p; p=$(odoo-wt pick) && [ -d "$p" ] && cd "$p"; }
+```
+
+`wt` opens the manager; `Enter` (or `p`) on a worktree drops you into it.
+
+### Where the worktrees are
+
+odoo-wt reads them from odev's own folder: `~/odev/worktrees` on older odev
+installs that still have `~/odev`, `~/odoo/worktrees` otherwise, the same rule
+odev uses. odev cannot be pointed elsewhere, so neither can odoo-wt.
+
+## Settings
+
+Press `,` in the manager, or run `odoo-wt settings`. `Enter` changes the
+selected setting, `r` puts it back to its default, and every change is saved
+at once. The page also shows the `doctor` checks, so a missing tool is visible
+where you fix it.
+
+| Setting | Default | Does |
+|---|---|---|
+| `editor` | `code` | command run with the worktree path on `Enter`; may carry arguments (`code -n`) |
+| `open_after_create` | `yes` | open a new worktree in the editor |
+| `t3` | `auto` | `auto` uses T3 Code when installed, `on` always, `off` never calls `t3` |
+| `gh` | `auto` | `auto` uses `gh` for PR info when installed, `off` never calls it |
+| `sort` | `recent` | the manager's order on opening: `recent`, `name` or `oldest` |
+| `stale_days` | `30` | days before prune calls own, unlanded work `STALE` |
+| `fetch` | `yes` | `git fetch` before prune decides what landed |
+
+They live in `~/.config/odoo-worktree/config.ini`, which is fine to edit by
+hand. Only settings you change are written, so the rest follow the defaults of
+whatever version you run. `ODOO_WT_EDITOR` overrides the editor setting.
+
+```ini
+[odoo-wt]
+editor = cursor
+t3 = off
+```
+
+## Upgrade and uninstall
+
+```sh
+uv tool upgrade odoo-worktree        # or: pipx upgrade odoo-worktree
+uv tool uninstall odoo-worktree      # or: pipx uninstall odoo-worktree
+```
+
+Uninstalling leaves your worktrees alone. To forget odoo-wt completely, also
+remove `~/.config/odoo-worktree` (settings and the keep list) and
+`~/.cache/odoo-worktree` (cached PR lookups).
 
 ## odoo-wt — the manager
 
@@ -43,8 +162,8 @@ Newest first, so what you touched today is at the top.
 | `↑` `↓` `j` `k` | move |
 | `PgUp` `PgDn` `Home` `End` | move faster |
 | `/` | filter by name or branch; it keeps what is already typed, so a filter can be narrowed. `Enter` accepts, `Ctrl-U` clears it, `Esc` puts back what it was |
-| `Enter` `v` | open in VS Code (`$ODOO_WT_EDITOR` to change the editor) |
-| `t` | open in T3 Code; the first time registers it as a project, with its repos tracked (see [T3 Code](#t3-code)) |
+| `Enter` `v` | open in the editor (`code` unless changed in settings) |
+| `t` | open in T3 Code; the first time registers it as a project, with its repos tracked (see [T3 Code](#t3-code)). Does nothing without T3 |
 | `c` | create a worktree, and open it |
 | `g` | prune |
 | `s` | cycle the sort — recent, name, oldest |
@@ -55,6 +174,7 @@ Newest first, so what you touched today is at the top.
 | `y` | copy its branch name to the clipboard |
 | `w` | keep it — prune will never tick it for you |
 | `?` | the full key list and the marker legend |
+| `,` | settings, with a check of what is installed |
 | `q` `Esc` | quit — with a filter up, `Esc` drops the filter first |
 
 `c`, `g`, `s` and `?` act on the whole list, so they still work when a filter
@@ -116,12 +236,8 @@ signal, and it costs one `stat` per repo — so it stays on the fast path and th
 `recent` sort means something.
 
 `p` prints a path rather than changing directory, because a child process
-cannot move your shell. To make it move, add a function to `~/.zshrc` and press
-`p` on the worktree you want:
-
-```zsh
-wt() { local p; p=$(odoo-wt) && [ -d "$p" ] && cd "$p"; }
-```
+cannot move your shell. The [`wt` function](#jump-into-a-worktree-from-the-shell)
+uses `odoo-wt pick` to turn that into a `cd`.
 
 ### Rename
 
@@ -178,6 +294,9 @@ version prefix is its own: a 19.0 worktree with iap-apps gets
 `18.0-odev-<worktree>` there.
 
 ### T3 Code
+
+Optional: only for people who use T3 Code.
+Without `t3` installed, or with `t3 = off` in settings, none of this happens.
 
 One worktree is one T3 project, and every thread in it works in the same
 folder, so a task can have as many threads as it needs. T3 never creates or
@@ -257,8 +376,9 @@ on the keep list is marked `*` and is never ticked for you.
 | `-n`, `--dry-run` | run the picker but never remove anything |
 | `--force` | do not stop to confirm worktrees holding unpushed work |
 | `--no-fetch` | skip `git fetch` — much faster, possibly stale |
+| `--fetch` | fetch even when `fetch = no` in settings |
 | `--no-cache` | ignore the cached pull-request lookups |
-| `--stale-days N` | days before `STALE` (default 30) |
+| `--stale-days N` | days before `STALE` (default: the `stale_days` setting, 30) |
 
 The old flag spellings still work without the subcommand: `odoo-wt --list`,
 `odoo-wt -n`, `odoo-wt --no-fetch` all reach `prune`.
@@ -344,3 +464,16 @@ entry, which is the mess this command exists to clear up.
 - Pull-request lookups are cached for 7 days in `~/.cache/odoo-worktree`.
 - One `git fetch` per shared object store, not one per worktree — worktrees of
   the same repo share one, so 70 worktrees cost a handful of fetches.
+
+## Development
+
+```sh
+git clone https://github.com/jand-odoo/odoo-worktree
+cd odoo-worktree
+uv tool install -e .          # odoo-wt now runs this checkout
+uv run --with pytest pytest   # the tests never touch your real config or worktrees
+```
+
+## License
+
+[MIT](LICENSE)
