@@ -131,6 +131,17 @@ editor = cursor
 t3 = off
 ```
 
+## Something broken?
+
+1. Run `odoo-wt doctor`. Most problems are a missing tool or a login, and it
+   says how to fix each one.
+2. Still stuck? Ask your AI to fix it 😅. The whole tool is a few plain
+   Python files under `src/odoo_worktree/`, with no dependencies and plenty of
+   comments, so an AI coding assistant can read it in one go. Hand it the
+   error and `odoo-wt doctor`'s output and let it sort things out.
+3. If the fix would help others too, a pull request or an issue is very
+   welcome.
+
 ## Upgrade and uninstall
 
 ```sh
