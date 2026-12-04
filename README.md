@@ -25,7 +25,7 @@ when you already know the name.
 
 | | What | Needed for | Install |
 |---|---|---|---|
-| **Required** | Linux, Python 3.9+ | everything | usually already there |
+| **Required** | Linux, Python 3.10+ | everything | usually already there |
 | | `git` 2.22+ | everything | `sudo apt install git` |
 | | [odev](https://github.com/odoo-odev/odev), set up once | creating and removing worktrees | see odev's README, then run it once so it clones odoo and enterprise |
 | Recommended | [`gh`](https://cli.github.com), logged in | PR numbers and state in `prune` | `sudo apt install gh`, then `gh auth login` |

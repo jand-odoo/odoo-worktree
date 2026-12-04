@@ -9,7 +9,7 @@ description = "Create, browse and clean up odev worktrees for Odoo development."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "jand-odoo" }]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = []
 classifiers = [
     "Environment :: Console :: Curses",
