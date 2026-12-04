@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "odoo-worktree"
+dynamic = ["version"]
+description = "Create, browse and clean up odev worktrees for Odoo development."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "jand-odoo" }]
+requires-python = ">=3.9"
+dependencies = []
+classifiers = [
+    "Environment :: Console :: Curses",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
+
+[project.urls]
+Homepage = "https://github.com/jand-odoo/odoo-worktree"
+
+[project.scripts]
+odoo-wt = "odoo_worktree.cli:main"
+odoo-worktree = "odoo_worktree.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "odoo_worktree.__version__" }

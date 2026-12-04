@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 odoo-worktree - create, browse and clean up odev worktrees.
 
@@ -33,6 +32,8 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from . import __version__
 
 WORKTREES_DIR = Path.home() / "odev" / "worktrees"
 CACHE_DIR = Path.home() / ".cache" / "odoo-worktree"
@@ -2168,9 +2169,11 @@ SUBCOMMANDS = {"list", "ls", "create", "new", "prune", "gc", "add"}
 
 def build_parser():
     ap = argparse.ArgumentParser(
-        prog="odoo-worktree",
+        prog="odoo-wt",
         description="Create, browse and clean up odev worktrees.",
     )
+    ap.add_argument("-V", "--version", action="version",
+                    version=f"%(prog)s {__version__}")
     subs = ap.add_subparsers(dest="command")
 
     listing = subs.add_parser("list", aliases=["ls"],
@@ -2225,7 +2228,7 @@ def normalise(argv):
     still do."""
     if not argv:
         return ["list"]
-    if argv[0] in SUBCOMMANDS or argv[0] in ("-h", "--help"):
+    if argv[0] in SUBCOMMANDS or argv[0] in ("-h", "--help", "-V", "--version"):
         return argv
     if argv[0].startswith("-"):
         return ["prune", *argv] if PRUNE_FLAGS.intersection(argv) else ["list", *argv]
@@ -2278,7 +2281,7 @@ def cmd_prune(args):
     return remove(chosen, dry_run=args.dry_run, force=args.force)
 
 
-def main():
+def run():
     # ncurses will not render anything outside ASCII until the locale is set.
     try:
         locale.setlocale(locale.LC_ALL, "")
@@ -2300,8 +2303,9 @@ def main():
     return 1
 
 
-if __name__ == "__main__":
+def main():
+    """Console entry point: `odoo-wt` and `odoo-worktree` both land here."""
     try:
-        sys.exit(main())
+        sys.exit(run())
     except KeyboardInterrupt:
         sys.exit(130)
