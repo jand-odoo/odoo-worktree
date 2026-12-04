@@ -1719,12 +1719,15 @@ def open_in_t3(row):
     return f"opened {row['name']} in T3 Code"
 
 
-def manage():
+def manage(pick_out=None):
     """
     Browse the worktrees and act on one at a time. Every command the tool has is
     reachable from here, so this is the only thing that has to be remembered.
     Anything that prints - create, prune, delete - runs on the plain terminal
     after curses has unwound, and the list comes back afterwards.
+
+    With `pick_out` (a file), Enter and p both choose: the path is written there
+    and the manager exits. That is what `odoo-wt pick` uses for `cd`.
     """
     global WORKTREES_DIR
     message = ""
@@ -1769,8 +1772,8 @@ def manage():
             continue
         if row is None:
             continue
-        if action == "path":
-            print(row["path"])
+        if action == "path" or (pick_out and action == "code"):
+            print(row["path"], file=pick_out or sys.stdout, flush=True)
             return 0
         if action == "code":
             message = open_in_editor(row)
@@ -2217,7 +2220,7 @@ def cmd_add(worktree_name, repo_name, version=None):
 PRUNE_FLAGS = {"-l", "--list", "-n", "--dry-run", "--no-fetch", "--fetch", "--no-cache",
                "--stale-days", "--force"}
 SUBCOMMANDS = {"list", "ls", "create", "new", "prune", "gc", "add",
-               "doctor", "setup", "settings"}
+               "doctor", "setup", "settings", "pick"}
 
 
 def build_parser():
@@ -2282,6 +2285,8 @@ def build_parser():
                        help="days without an upstream landing before STALE "
                             f"(default: {config.get('stale_days')})")
 
+    subs.add_parser("pick", help="choose a worktree and print its path, for a cd "
+                                 "shell function (see the README)")
     subs.add_parser("doctor", help="check what odoo-wt needs and how to fix what is missing")
     subs.add_parser("setup", help="first-run setup: check the machine, choose the settings")
     subs.add_parser("settings", help="change the settings (also , in the manager)")
@@ -2340,6 +2345,30 @@ def cmd_list(args):
     return manage()
 
 
+def cmd_pick():
+    """
+    Open the manager and print the path of the worktree picked with Enter or p,
+    for a shell function to `cd` into. Inside `$(...)` stdout is a pipe, so the
+    screen is drawn on the terminal itself and only the path reaches the pipe.
+    """
+    try:
+        tty = os.open("/dev/tty", os.O_RDWR)
+    except OSError:
+        print("odoo-wt pick needs a terminal", file=sys.stderr)
+        return 1
+    sys.stdout.flush()
+    pick_out = os.fdopen(os.dup(1), "w")
+    os.dup2(tty, 1)
+    if not sys.stdin.isatty():
+        os.dup2(tty, 0)
+    os.close(tty)
+    try:
+        return manage(pick_out=pick_out)
+    finally:
+        sys.stdout.flush()
+        pick_out.close()
+
+
 def cmd_prune(args):
     worktrees = scan_all(
         stale_days=args.stale_days,
@@ -2382,6 +2411,8 @@ def run():
         return cmd_add(args.worktree, args.repo, args.version)
     if command in ("prune", "gc"):
         return cmd_prune(args)
+    if command == "pick":
+        return cmd_pick()
     if command == "doctor":
         checks = doctor.run_checks()
         doctor.report(checks, GLYPHS)

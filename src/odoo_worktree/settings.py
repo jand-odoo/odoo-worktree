@@ -184,6 +184,8 @@ def run_settings(glyphs=True):
 # first-run wizard
 # --------------------------------------------------------------------------
 
+SHELL_HELPER = 'wt() { local p; p=$(odoo-wt pick) && [ -d "$p" ] && cd "$p"; }'
+
 def _ask(prompt, current):
     try:
         answer = input(f"  {prompt} [{current}]: ").strip()
@@ -253,7 +255,10 @@ def run_setup(glyphs=True):
         print(f"\n! could not write {config.CONFIG_FILE}: {failed}", file=sys.stderr)
         return 1
     print(f"\nSaved to {config.CONFIG_FILE}. Change it any time with `odoo-wt settings`")
-    print("or the , key in the manager.\n")
+    print("or the , key in the manager.")
+    print("\nTip: to cd into a worktree, add this to ~/.zshrc or ~/.bashrc, then run `wt`")
+    print("and press Enter on the one you want:\n")
+    print(f"  {SHELL_HELPER}\n")
     if doctor.failed(checks):
         print("! Some REQUIRED checks failed above. Fix those before using odoo-wt;")
         print("  `odoo-wt doctor` checks again.")
