@@ -43,6 +43,13 @@ def _run(cmd, timeout=10):
         return 1, str(exc)
 
 
+def tilde(path):
+    """A path under the home folder written as ~/..., which is shorter to read."""
+    from pathlib import Path
+    text, home = str(path), str(Path.home())
+    return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
+
+
 def _fmt(version):
     return ".".join(map(str, version))
 
@@ -68,23 +75,23 @@ def check_odev():
     if not path:
         return Check("required", "odev", "fail", "not found",
                      "install it: https://github.com/odoo-odev/odev")
-    return Check("required", "odev", "ok", path)
+    return Check("required", "odev", "ok", tilde(path))
 
 
 def check_repositories():
     from .cli import odev_repositories_dir
     root = odev_repositories_dir()
     if not root.is_dir():
-        return Check("required", "odev repositories", "fail", f"{root} missing",
+        return Check("required", "odev repositories", "fail", f"{tilde(root)} missing",
                      "run odev once (e.g. `odev worktree -l`) so it clones odoo and enterprise")
     present = {p.name for p in root.iterdir() if (p / ".git").exists()}
     missing = [r for r in ("odoo", "enterprise") if r not in present]
     if missing:
         return Check("required", "odev repositories", "fail",
-                     f"{root}: no {', '.join(missing)}",
+                     f"{tilde(root)}: no {', '.join(missing)}",
                      "let odev clone them, or fix [paths] repositories in ~/.config/odev/odev.cfg")
     return Check("required", "odev repositories", "ok",
-                 f"{root} ({', '.join(sorted(present))})")
+                 f"{tilde(root)} ({', '.join(sorted(present))})")
 
 
 def check_worktrees():
@@ -92,15 +99,15 @@ def check_worktrees():
     folder, odevs = worktrees_dir(), odev_home() / "worktrees"
     if folder != odevs:
         return Check("required", "worktrees folder", "warn",
-                     f"{folder} (from $ODOO_WT_WORKTREES)",
-                     f"odev creates worktrees in {odevs}; create and delete will not "
+                     f"{tilde(folder)} (from $ODOO_WT_WORKTREES)",
+                     f"odev creates worktrees in {tilde(odevs)}; create and delete will not "
                      "find them here. Unset ODOO_WT_WORKTREES unless you are testing")
     if not folder.is_dir():
         return Check("required", "worktrees folder", "warn",
-                     f"{folder} does not exist yet",
+                     f"{tilde(folder)} does not exist yet",
                      "odev creates it with the first `odoo-wt create <name>`")
     count = sum(1 for p in folder.iterdir() if p.is_dir())
-    return Check("required", "worktrees folder", "ok", f"{folder} ({count})")
+    return Check("required", "worktrees folder", "ok", f"{tilde(folder)} ({count})")
 
 
 def check_gh():
@@ -176,7 +183,7 @@ def report(checks, glyphs=True, out=sys.stdout):
             if c.fix and c.status in ("warn", "fail"):
                 print(f"    {'':<{name_w}}-> {c.fix}", file=out)
         print(file=out)
-    where = config.CONFIG_FILE if config.exists() else f"{config.CONFIG_FILE} (not created yet)"
+    where = tilde(config.CONFIG_FILE) + ("" if config.exists() else " (not created yet)")
     print(f"settings: {where}", file=out)
 
 

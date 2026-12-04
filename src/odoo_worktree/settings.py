@@ -97,7 +97,7 @@ def settings_screen(scr, glyphs=True):
     def draw():
         scr.erase()
         height, width = scr.getmaxyx()
-        scr.addnstr(0, 0, f"SETTINGS   {config.CONFIG_FILE}", width - 1, curses.A_BOLD)
+        scr.addnstr(0, 0, f"SETTINGS   {doctor.tilde(config.CONFIG_FILE)}", width - 1, curses.A_BOLD)
         line = 2
         for idx, setting in enumerate(config.SETTINGS):
             if line >= height - 2:
