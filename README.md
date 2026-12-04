@@ -5,6 +5,10 @@
 Create, browse and clean up [odev](https://github.com/odoo-odev/odev) worktrees
 from one keyboard-driven screen.
 
+![odoo-wt: the manager, filtering, sorting, the key list, settings and doctor](docs/demo.gif)
+
+<sub>Made-up worktrees; re-record with `docs/demo/record.py`.</sub>
+
 > **Linux only.** It draws its screens with `curses` and copies with the Linux
 > clipboard tools. macOS and Windows are not supported.
 
