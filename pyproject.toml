@@ -28,3 +28,7 @@ odoo-worktree = "odoo_worktree.cli:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "odoo_worktree.__version__" }
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
