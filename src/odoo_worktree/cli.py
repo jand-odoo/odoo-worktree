@@ -98,10 +98,16 @@ STATUS_ORDER = ["MERGED", "PARTIAL", "STALE", "ACTIVE", "DIRTY", "LEFTOVER", "BA
 
 
 def git(repo, *args, timeout=180):
-    """Run git in `repo`; return (returncode, stdout, stderr) with output stripped."""
+    """
+    Run git in `repo`; return (returncode, stdout, stderr) with output stripped.
+
+    --no-optional-locks stops `git status` from refreshing .git/index behind
+    our back: that rewrite would bump the index mtime that AGE is read from,
+    and every worktree the manager checked would turn "today".
+    """
     try:
         r = subprocess.run(
-            ["git", "-C", str(repo), *args],
+            ["git", "--no-optional-locks", "-C", str(repo), *args],
             capture_output=True, text=True, timeout=timeout,
         )
         return r.returncode, r.stdout.strip(), r.stderr.strip()

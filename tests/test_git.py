@@ -52,6 +52,16 @@ def test_worktree_state_sees_untracked_work(layout):
     assert cli.worktree_state(str(wt))["dirty"] is True
 
 
+def test_checking_a_worktree_does_not_change_its_age(layout):
+    import os
+    _, wt = layout
+    index = cli.repo_gitdir(wt / "odoo") / "index"
+    os.utime(index, (1_000_000_000, 1_000_000_000))
+    (wt / "odoo" / "README").touch()  # stat data git would want to refresh
+    cli.worktree_state(str(wt))
+    assert index.stat().st_mtime == 1_000_000_000
+
+
 def test_missing_worktrees_folder_is_empty(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "WORKTREES_DIR", tmp_path / "nope")
     assert cli.quick_scan() == []
