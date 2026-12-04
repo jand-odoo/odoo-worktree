@@ -26,6 +26,7 @@ import json
 import locale
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -33,7 +34,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import __version__
+from . import __version__, config, doctor, settings
 
 def odev_home():
     """
@@ -45,16 +46,30 @@ def odev_home():
 
 
 def worktrees_dir():
-    """Where odev puts its worktrees; $ODOO_WT_WORKTREES overrides it."""
+    """
+    Where odev puts its worktrees. odev offers no setting for this, so neither
+    does odoo-wt: pointing it anywhere else would make `create` build in odev's
+    folder and then look for the result in this one. $ODOO_WT_WORKTREES is an
+    escape hatch for testing, and the doctor warns while it is set.
+    """
     override = os.environ.get("ODOO_WT_WORKTREES")
     return Path(override).expanduser() if override else odev_home() / "worktrees"
+
+
+def t3_enabled():
+    """T3 Code is used when it is installed, unless turned off in settings."""
+    return config.get("t3") != "off" and shutil.which("t3") is not None
+
+
+def gh_enabled():
+    return config.get("gh") != "off" and shutil.which("gh") is not None
 
 
 WORKTREES_DIR = worktrees_dir()
 CACHE_DIR = Path.home() / ".cache" / "odoo-worktree"
 PR_CACHE = CACHE_DIR / "prs.json"
 PR_CACHE_TTL = 7 * 24 * 3600
-CONFIG_DIR = Path.home() / ".config" / "odoo-worktree"
+CONFIG_DIR = config.CONFIG_DIR
 KEEP_FILE = CONFIG_DIR / "keep"
 WORKERS = 12
 
@@ -105,10 +120,7 @@ def git_ok(repo, *args, **kw):
 # discovery
 # --------------------------------------------------------------------------
 
-NO_WORKTREES_HINT = (
-    "Create one with `odoo-wt create <name>`, or set ODOO_WT_WORKTREES if your "
-    "worktrees live elsewhere."
-)
+NO_WORKTREES_HINT = "Create one with `odoo-wt create <name>`, or run `odoo-wt doctor`."
 
 
 def discover_worktrees():
@@ -420,7 +432,7 @@ def save_pr_cache(cache):
 
 def fetch_prs(pairs, use_cache=True):
     """pairs: set of (gh_repo, branch). Returns {(gh_repo, branch): pr or None}."""
-    if not shutil.which("gh"):
+    if not gh_enabled():
         return {}
     cache = load_pr_cache() if use_cache else {}
     now = time.time()
@@ -987,8 +999,9 @@ def remove(chosen, dry_run=False, force=False):
         return 0
 
     try:
-        answer = input(f"\nRemove these {len(chosen)} worktree(s), with their T3 "
-                       "projects and threads? [y/N] ").strip().lower()
+        with_t3 = ", with their T3 projects and threads" if t3_enabled() else ""
+        answer = input(f"\nRemove these {len(chosen)} worktree(s){with_t3}? [y/N] "
+                       ).strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         answer = ""
@@ -1355,8 +1368,9 @@ def manager_screen(rows, message="", sort_mode="recent"):
 
     def help_screen(scr):
         keys = [
-            ("enter, v", "open the worktree in VS Code"),
-            ("t", "open it in T3 Code, registering it as a project"),
+            ("enter, v", f"open the worktree in the editor ({config.get('editor')})"),
+            ("t", "open it in T3 Code, registering it as a project"
+                  if t3_enabled() else "T3 Code (not in use: see settings)"),
             ("c", "create a new worktree"),
             ("a", "add a repository to this one"),
             ("r", "rename it"),
@@ -1367,6 +1381,7 @@ def manager_screen(rows, message="", sort_mode="recent"):
             ("s", "cycle the sort: recent, name, oldest"),
             ("y", "copy its branch name to the clipboard"),
             ("w", "keep it: never ticked for removal by prune"),
+            (",", "settings, and a check of what is installed"),
             ("j k, arrows, pgup, pgdn, home, end", "move"),
             ("q, esc", "quit"),
         ]
@@ -1487,7 +1502,7 @@ def manager_screen(rows, message="", sort_mode="recent"):
                 status += f"   checking {len(pending)}"
             scr.addnstr(height - 2, 0, status, width - 1, curses.A_BOLD)
             scr.addnstr(height - 1, 0,
-                        "enter open   c new   / filter   ? keys   q quit",
+                        "enter open   c new   / filter   , settings   ? keys   q quit",
                         width - 1, curses.A_DIM)
             # Wake up to collect background results, but block once they are all
             # in so an idle manager is not spinning on a timer.
@@ -1549,6 +1564,8 @@ def manager_screen(rows, message="", sort_mode="recent"):
                 return "create", {"name": state["filter"]}
             elif key == ord("g"):
                 return "prune", None
+            elif key == ord(","):
+                return "settings", None
             elif shown:
                 current = shown[state["pos"]]
                 if key in (curses.KEY_ENTER, 10, 13, ord("v")):
@@ -1596,11 +1613,12 @@ def pause(prompt="\n[enter] back to the list "):
 
 
 def open_in_editor(row):
-    editor = os.environ.get("ODOO_WT_EDITOR", "code")
-    if not shutil.which(editor):
-        return f"{editor} is not on PATH"
+    editor = config.get("editor")
+    cmd = shlex.split(editor) or ["code"]
+    if not shutil.which(cmd[0]):
+        return f"{cmd[0]} is not on PATH - change the editor in settings (,)"
     try:
-        subprocess.Popen([editor, row["path"]],
+        subprocess.Popen([*cmd, row["path"]],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     except OSError as exc:
@@ -1619,8 +1637,9 @@ def register_in_t3(path):
     the CLI has no way to change its tracked folders, so that case is a no-op.
     Returns (ok, message).
     """
-    if not shutil.which("t3"):
-        return False, "t3 is not on PATH"
+    if not t3_enabled():
+        return False, ("T3 Code is turned off in settings" if config.get("t3") == "off"
+                       else "t3 is not on PATH")
     repos = discover_repos(Path(path))
     cmd = ["t3", "project", "add", str(path)]
     for repo in repos:
@@ -1646,8 +1665,8 @@ def unregister_from_t3(path, force=False):
     message), status one of "removed", "absent", "kept" (has threads, no force)
     or "error". "absent" covers t3 not being installed: nothing to undo then.
     """
-    if not shutil.which("t3"):
-        return "absent", "t3 is not on PATH"
+    if not t3_enabled():
+        return "absent", "t3 is not in use"
     cmd = ["t3", "project", "remove", str(path)]
     if force:
         cmd.insert(3, "--force")
@@ -1707,8 +1726,9 @@ def manage():
     Anything that prints - create, prune, delete - runs on the plain terminal
     after curses has unwound, and the list comes back afterwards.
     """
+    global WORKTREES_DIR
     message = ""
-    sort_mode = SORT_MODES[0]
+    sort_mode = config.get("sort")
     while True:
         rows = quick_scan()
         action, row, sort_mode = manager_screen(rows, message, sort_mode)
@@ -1742,6 +1762,11 @@ def manage():
             cmd_prune(build_parser().parse_args(["prune"]))
             pause()
             continue
+        if action == "settings":
+            if settings.run_settings(GLYPHS):
+                WORKTREES_DIR = worktrees_dir()
+                message = "settings saved"
+            continue
         if row is None:
             continue
         if action == "path":
@@ -1762,8 +1787,8 @@ def manage():
                 print(f"  + {len(wt['odev_branches'])} odev placeholder branch"
                       f"{'es' * (len(wt['odev_branches']) != 1)}")
             try:
-                answer = input("Remove it, with its T3 project and threads? [y/N] "
-                               ).strip().lower()
+                with_t3 = ", with its T3 project and threads" if t3_enabled() else ""
+                answer = input(f"Remove it{with_t3}? [y/N] ").strip().lower()
             except (EOFError, KeyboardInterrupt):
                 print()
                 answer = ""
@@ -2059,7 +2084,7 @@ def choose_extra_repos(name, version, candidates=None):
     return plan
 
 
-def cmd_create(name, version, open_editor=True, repos=None, no_extras=False):
+def cmd_create(name, version, open_editor=None, repos=None, no_extras=False):
     if not valid_worktree_name(name):
         print(f"{name!r} is not a usable worktree name; letters, digits, dot, "
               "dash and underscore only.", file=sys.stderr)
@@ -2068,6 +2093,8 @@ def cmd_create(name, version, open_editor=True, repos=None, no_extras=False):
     if target.exists():
         print(f"{name} already exists at {target}", file=sys.stderr)
         return 1
+    if open_editor is None:
+        open_editor = config.get("open_after_create")
 
     versions = common_versions()
     if not versions:
@@ -2133,7 +2160,7 @@ def cmd_create(name, version, open_editor=True, repos=None, no_extras=False):
 
     # Registered now, while its repos are known, so the project T3 gets is not
     # an empty one; `--track` cannot be added to a project after the fact.
-    if shutil.which("t3"):
+    if t3_enabled():
         ok, message = register_in_t3(target)
         print(f"  {'-' if ok else '!'} {message}")
 
@@ -2187,17 +2214,18 @@ def cmd_add(worktree_name, repo_name, version=None):
 
 # --------------------------------------------------------------------------
 
-PRUNE_FLAGS = {"-l", "--list", "-n", "--dry-run", "--no-fetch", "--no-cache",
+PRUNE_FLAGS = {"-l", "--list", "-n", "--dry-run", "--no-fetch", "--fetch", "--no-cache",
                "--stale-days", "--force"}
-SUBCOMMANDS = {"list", "ls", "create", "new", "prune", "gc", "add"}
+SUBCOMMANDS = {"list", "ls", "create", "new", "prune", "gc", "add",
+               "doctor", "setup", "settings"}
 
 
 def build_parser():
     ap = argparse.ArgumentParser(
         prog="odoo-wt",
         description="Create, browse and clean up odev worktrees. Linux only.",
-        epilog=f"Worktrees are read from {WORKTREES_DIR} "
-               "(set ODOO_WT_WORKTREES to change it).",
+        epilog=f"Worktrees are read from {WORKTREES_DIR}, where odev keeps them. "
+               "Run `odoo-wt doctor` to check your setup.",
     )
     ap.add_argument("-V", "--version", action="version",
                     version=f"%(prog)s {__version__}")
@@ -2215,9 +2243,11 @@ def build_parser():
                         help="branch for every repository; asked for if omitted")
     # Kept so the old spelling still works; opening is the default now.
     create.add_argument("-v", "--code", dest="code", action="store_true",
-                        default=True, help=argparse.SUPPRESS)
+                        help="open it in the editor once created (the default, "
+                             "unless turned off in settings)")
     create.add_argument("--no-code", dest="code", action="store_false",
                         help="do not open it in the editor once created")
+    create.set_defaults(code=None)
     create.add_argument("-r", "--repo", action="append", metavar="NAME",
                         help="also add this repository; repeatable, skips the picker")
     create.add_argument("--no-extras", action="store_true",
@@ -2241,12 +2271,20 @@ def build_parser():
                        help="run the picker but never remove anything")
     prune.add_argument("--no-fetch", action="store_true",
                        help="skip git fetch (faster, may report stale results)")
+    prune.add_argument("--fetch", action="store_true",
+                       help="git fetch even when turned off in settings")
     prune.add_argument("--no-cache", action="store_true",
                        help="ignore the cached pull-request lookups")
     prune.add_argument("--force", action="store_true",
                        help="do not stop to confirm worktrees holding unpushed work")
-    prune.add_argument("--stale-days", type=int, default=30, metavar="N",
-                       help="days without an upstream landing before STALE (default: 30)")
+    prune.add_argument("--stale-days", type=int, default=config.get("stale_days"),
+                       metavar="N",
+                       help="days without an upstream landing before STALE "
+                            f"(default: {config.get('stale_days')})")
+
+    subs.add_parser("doctor", help="check what odoo-wt needs and how to fix what is missing")
+    subs.add_parser("setup", help="first-run setup: check the machine, choose the settings")
+    subs.add_parser("settings", help="change the settings (also , in the manager)")
     return ap
 
 
@@ -2262,6 +2300,22 @@ def normalise(argv):
     return argv
 
 
+def first_run():
+    """Offer the setup once. Saying no still writes the defaults, so the
+    question is not asked on every launch."""
+    try:
+        answer = input("odoo-wt is not set up yet. Run the setup now? [Y/n] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        answer = "n"
+    if answer in ("", "y", "yes"):
+        settings.run_setup(GLYPHS)
+        pause("\n[enter] open the manager ")
+    else:
+        config.save({}, mark_only=True)
+        print(f"Defaults written to {config.CONFIG_FILE}; `odoo-wt setup` any time.")
+
+
 def cmd_list(args):
     if args.path:
         target = WORKTREES_DIR / args.path
@@ -2270,6 +2324,8 @@ def cmd_list(args):
             return 1
         print(target)
         return 0
+    if not config.exists() and sys.stdin.isatty() and sys.stdout.isatty():
+        first_run()
     rows = quick_scan()
     if args.json:
         json.dump(rows, sys.stdout, indent=2, default=str)
@@ -2287,7 +2343,7 @@ def cmd_list(args):
 def cmd_prune(args):
     worktrees = scan_all(
         stale_days=args.stale_days,
-        do_fetch=not args.no_fetch,
+        do_fetch=(args.fetch or config.get("fetch")) and not args.no_fetch,
         use_cache=not args.no_cache,
         quiet=args.json,
     )
@@ -2326,6 +2382,15 @@ def run():
         return cmd_add(args.worktree, args.repo, args.version)
     if command in ("prune", "gc"):
         return cmd_prune(args)
+    if command == "doctor":
+        checks = doctor.run_checks()
+        doctor.report(checks, GLYPHS)
+        return 1 if doctor.failed(checks) else 0
+    if command == "setup":
+        return settings.run_setup(GLYPHS)
+    if command == "settings":
+        settings.run_settings(GLYPHS)
+        return 0
     parser.print_help()
     return 1
 
