@@ -1,6 +1,13 @@
 # odoo-worktree
 
-Create, browse and clean up the odev worktrees under `~/odev/worktrees`.
+Create, browse and clean up [odev](https://github.com/odoo-odev/odev) worktrees.
+
+> **Linux only.** It uses `curses` for the screens and the Linux clipboard
+> tools (`wl-copy`, `xclip` or `xsel`). macOS and Windows are not supported.
+
+Worktrees are read from odev's own folder: `~/odev/worktrees` on installs that
+still have `~/odev`, `~/odoo/worktrees` otherwise, the same rule odev uses. Set
+`ODOO_WT_WORKTREES` to point somewhere else.
 
 ```
 odoo-wt                  the manager: everything below is a key in it

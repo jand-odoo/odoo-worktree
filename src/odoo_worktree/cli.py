@@ -35,7 +35,22 @@ from pathlib import Path
 
 from . import __version__
 
-WORKTREES_DIR = Path.home() / "odev" / "worktrees"
+def odev_home():
+    """
+    odev's home directory, decided the way odev decides it: installs that
+    predate the move keep ~/odev for as long as it exists, newer ones use ~/odoo.
+    """
+    legacy = Path.home() / "odev"
+    return legacy if legacy.is_dir() else Path.home() / "odoo"
+
+
+def worktrees_dir():
+    """Where odev puts its worktrees; $ODOO_WT_WORKTREES overrides it."""
+    override = os.environ.get("ODOO_WT_WORKTREES")
+    return Path(override).expanduser() if override else odev_home() / "worktrees"
+
+
+WORKTREES_DIR = worktrees_dir()
 CACHE_DIR = Path.home() / ".cache" / "odoo-worktree"
 PR_CACHE = CACHE_DIR / "prs.json"
 PR_CACHE_TTL = 7 * 24 * 3600
@@ -90,9 +105,17 @@ def git_ok(repo, *args, **kw):
 # discovery
 # --------------------------------------------------------------------------
 
+NO_WORKTREES_HINT = (
+    "Create one with `odoo-wt create <name>`, or set ODOO_WT_WORKTREES if your "
+    "worktrees live elsewhere."
+)
+
+
 def discover_worktrees():
+    """Worktree directories, or none when odev has not made the folder yet; the
+    manager then offers to create the first one rather than refusing to start."""
     if not WORKTREES_DIR.is_dir():
-        sys.exit(f"no worktrees directory at {WORKTREES_DIR}")
+        return []
     return sorted((p for p in WORKTREES_DIR.iterdir() if p.is_dir()), key=lambda p: p.name)
 
 
@@ -184,7 +207,7 @@ def odev_repositories_dir():
         import configparser
         parser = configparser.ConfigParser()
         parser.read(cfg)
-        base = Path(parser.get("paths", "repositories", fallback=str(base)))
+        base = Path(parser.get("paths", "repositories", fallback=str(base))).expanduser()
     except Exception:
         pass
     return base / "odoo"
@@ -508,6 +531,8 @@ def scan_all(stale_days, do_fetch=True, use_cache=True, quiet=False):
             print(msg, file=sys.stderr, flush=True)
 
     worktrees = discover_worktrees()
+    if not worktrees:
+        sys.exit(f"No odev worktrees found in {WORKTREES_DIR}.\n{NO_WORKTREES_HINT}")
     say(f"Scanning {len(worktrees)} worktrees in {WORKTREES_DIR} ...")
 
     # ---- pass 1: read every repo in every worktree
@@ -2170,7 +2195,9 @@ SUBCOMMANDS = {"list", "ls", "create", "new", "prune", "gc", "add"}
 def build_parser():
     ap = argparse.ArgumentParser(
         prog="odoo-wt",
-        description="Create, browse and clean up odev worktrees.",
+        description="Create, browse and clean up odev worktrees. Linux only.",
+        epilog=f"Worktrees are read from {WORKTREES_DIR} "
+               "(set ODOO_WT_WORKTREES to change it).",
     )
     ap.add_argument("-V", "--version", action="version",
                     version=f"%(prog)s {__version__}")
